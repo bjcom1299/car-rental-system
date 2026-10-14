@@ -4,13 +4,16 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 public final class CarRentalService {
     private final List<Car> cars;
-    private final List<Reservation> reservations;
+    private final Map<String, List<Reservation>> reservationsByCarId = 
+        new HashMap<>();
 
     public CarRentalService(List<Car> cars) {
         Objects.requireNonNull(cars, "Fleet must not be null");
@@ -33,10 +36,12 @@ public final class CarRentalService {
             }
 
             fleetCopy.add(car);
+            // using car id as key to map to a list of reservations for that car
+            // car id is a String, we do not need to write equals() and hashCode() for String, as it is already implemented in the String class
+            reservationsByCarId.put(car.getId(), new ArrayList<Reservation>());
         }
 
         this.cars = Collections.unmodifiableList(fleetCopy);
-        this.reservations = new ArrayList<Reservation>();
     }
 
     public synchronized Reservation reserve(
@@ -57,7 +62,7 @@ public final class CarRentalService {
                 Reservation reservation =
                         new Reservation(car, requestedPeriod);
 
-                reservations.add(reservation);
+                reservationsByCarId.get(car.getId()).add(reservation);
                 return reservation;
             }
         }
@@ -69,13 +74,8 @@ public final class CarRentalService {
             Car car,
             RentalPeriod requestedPeriod) {
 
-        for (Reservation reservation : reservations) {
-            boolean sameCar = reservation.getCar()
-                    .getId()
-                    .equals(car.getId());
-
-            if (sameCar
-                    && reservation.overlaps(requestedPeriod)) {
+        for (Reservation reservation : reservationsByCarId.get(car.getId())) {
+            if (reservation.overlaps(requestedPeriod)) {
                 return false;
             }
         }
