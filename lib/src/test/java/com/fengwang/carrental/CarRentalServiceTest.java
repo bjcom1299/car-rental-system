@@ -8,6 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.ArrayList;
+import java.util.List;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.Test;
 
@@ -189,5 +197,72 @@ class CarRentalServiceTest {
                         CarType.SUV,
                         START,
                         1));
+    }
+
+    @Test
+    void multipleThreadsShouldNotDoubleBookSameCar() throws Exception {
+
+        Car car = new Car("CAR-001", CarType.SEDAN);
+
+        CarRentalService service =
+                new CarRentalService(Arrays.asList(car));
+
+        int numberOfThreads = 10;
+
+        // this is the start signal for all threads
+        CountDownLatch startLatch = new CountDownLatch(1); 
+        
+        CountDownLatch doneLatch = new CountDownLatch(numberOfThreads);
+
+        AtomicInteger successes = new AtomicInteger(0);
+        AtomicInteger failures = new AtomicInteger(0);
+
+        List<Future<?>> futures = new ArrayList<>();
+
+        // 1. create thread pool
+        ExecutorService executor = Executors.newFixedThreadPool(numberOfThreads);
+        // 2. make 10 threads ready
+        // 3. release them at approximately the same time
+        // 4. each calls service.reserve(...)
+        // 5. count successes and failures
+        for (int i = 0; i < numberOfThreads; i++) { // 10 threads, 10 tasks
+            Future<?> future = executor.submit(() -> {
+                try {
+                    startLatch.await(); // wait for the start signal
+                    service.reserve(CarType.SEDAN, START, 1);
+                    successes.incrementAndGet();
+                } catch (NoCarAvailableException e) {
+                    failures.incrementAndGet();
+                }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(e);
+                }
+                finally {
+                    doneLatch.countDown();  // finally, count down the done latch
+                }
+            });
+            futures.add(future);
+        }
+        
+        try {
+            // release all threads at the same time
+            startLatch.countDown();
+            // wait for all threads to finish
+            doneLatch.await();
+
+            for (Future<?> future : futures) {
+                future.get();
+            }
+        }
+        finally {
+
+            executor.shutdown(); // shut down the thread pool
+        }
+         // 7. assert:
+        //       success == 1
+        //       failure == 9
+        assertEquals(1, successes.get());
+        assertEquals(numberOfThreads - 1, failures.get());
     }
 }
