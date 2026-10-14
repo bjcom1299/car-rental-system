@@ -4,16 +4,16 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class CarRentalService {
     private final List<Car> cars;
-    private final Map<String, List<Reservation>> reservationsByCarId = 
-        new HashMap<>();
+    private final ConcurrentHashMap<String, List<Reservation>> reservationsByCarId = 
+        new ConcurrentHashMap<>();
 
     public CarRentalService(List<Car> cars) {
         Objects.requireNonNull(cars, "Fleet must not be null");
@@ -44,7 +44,7 @@ public final class CarRentalService {
         this.cars = Collections.unmodifiableList(fleetCopy);
     }
 
-    public synchronized Reservation reserve(
+    public Reservation reserve(
             CarType carType,
             LocalDateTime start,
             int numberOfDays) {
@@ -56,30 +56,31 @@ public final class CarRentalService {
                 new RentalPeriod(start, numberOfDays);
 
         for (Car car : cars) {
-            if (car.getType() == carType
-                    && isAvailable(car, requestedPeriod)) {
+            if (car.getType() == carType)
+            {
+                AtomicReference<Reservation> result =
+                    new AtomicReference<>();
+                reservationsByCarId.compute(
+                    car.getId(),
+                    (carId, reservations) -> {
+                        for (Reservation reservation : reservations) {
+                            if (reservation.overlaps(requestedPeriod)) {
+                                return reservations; // not available
+                            }
+                        }
 
-                Reservation reservation =
-                        new Reservation(car, requestedPeriod);
+                        Reservation newReservation = new Reservation(car, requestedPeriod); 
+                        reservations.add(newReservation);
+                        result.set(newReservation);
+                        return reservations;
+                    });
 
-                reservationsByCarId.get(car.getId()).add(reservation);
+                Reservation reservation = result.get();
+                if (reservation != null) {
                 return reservation;
+                }
             }
         }
-
         throw new NoCarAvailableException(carType);
-    }
-
-    private boolean isAvailable(
-            Car car,
-            RentalPeriod requestedPeriod) {
-
-        for (Reservation reservation : reservationsByCarId.get(car.getId())) {
-            if (reservation.overlaps(requestedPeriod)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }
