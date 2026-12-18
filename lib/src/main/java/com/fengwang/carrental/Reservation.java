@@ -1,8 +1,10 @@
 package com.fengwang.carrental;
 
 import java.util.Objects;
+import java.util.UUID;
 
 public final class Reservation {
+    private final UUID id;
     private final Car car;
     private final RentalPeriod rentalPeriod;
 
@@ -12,10 +14,15 @@ public final class Reservation {
 
         this.rentalPeriod = Objects.requireNonNull(
                 rentalPeriod, "Rental period must not be null");
+        this.id = UUID.randomUUID();
     }
 
     public Car getCar() {
         return car;
+    }
+
+    public UUID getId() {
+    return id;
     }
 
     public RentalPeriod getRentalPeriod() {
