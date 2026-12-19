@@ -9,11 +9,15 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.UUID;
+import java.util.Optional;
 
 public final class CarRentalService {
     private final List<Car> cars;
     private final ConcurrentHashMap<String, List<Reservation>> reservationsByCarId = 
         new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Reservation>
+        reservationsById = new ConcurrentHashMap<>();
 
     public CarRentalService(List<Car> cars) {
         Objects.requireNonNull(cars, "Fleet must not be null");
@@ -71,6 +75,12 @@ public final class CarRentalService {
 
                         Reservation newReservation = new Reservation(car, requestedPeriod); 
                         reservations.add(newReservation);
+
+                        // Update the secondary index
+                        reservationsById.put(
+                            newReservation.getId(),
+                            newReservation);
+
                         result.set(newReservation);
                         return reservations;
                     });
@@ -82,5 +92,14 @@ public final class CarRentalService {
             }
         }
         throw new NoCarAvailableException(carType);
+    }
+
+    public Optional<Reservation> findReservationById(UUID id) {
+
+        Objects.requireNonNull(
+            id, "Reservation ID must not be null"
+        );
+
+        return Optional.ofNullable(reservationsById.get(id));
     }
 }

@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.util.UUID;
+
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -210,8 +214,8 @@ class CarRentalServiceTest {
         int numberOfThreads = 10;
 
         // this is the start signal for all threads
-        CountDownLatch startLatch = new CountDownLatch(1); 
-        
+        CountDownLatch startLatch = new CountDownLatch(1);
+
         CountDownLatch doneLatch = new CountDownLatch(numberOfThreads);
 
         AtomicInteger successes = new AtomicInteger(0);
@@ -229,7 +233,11 @@ class CarRentalServiceTest {
             Future<?> future = executor.submit(() -> {
                 try {
                     startLatch.await(); // wait for the start signal
-                    service.reserve(CarType.SEDAN, START, 1);
+                    // service.reserve(CarType.SEDAN, START, 1);
+                    Reservation reservation =
+                        service.reserve(CarType.SEDAN, START, 1);
+                    assertSame(reservation,
+                        service.findReservationById(reservation.getId()).get());
                     successes.incrementAndGet();
                 } catch (NoCarAvailableException e) {
                     failures.incrementAndGet();
@@ -244,7 +252,7 @@ class CarRentalServiceTest {
             });
             futures.add(future);
         }
-        
+
         try {
             // release all threads at the same time
             startLatch.countDown();
@@ -264,5 +272,53 @@ class CarRentalServiceTest {
         //       failure == 9
         assertEquals(1, successes.get());
         assertEquals(numberOfThreads - 1, failures.get());
+    }
+    @Test
+    void findsReservationById() {
+
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        Reservation reservation =
+                service.reserve(CarType.SEDAN, START, 2);
+
+        assertSame(
+                reservation,
+                service.findReservationById(
+                reservation.getId()
+                ).get()
+        );
+    }
+    @Test
+    void returnsEmptyForUnknownReservationId() {
+
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        assertFalse(
+                service.findReservationById(
+                UUID.randomUUID()
+                ).isPresent()
+        );
+    }
+    @Test
+    void rejectsNullReservationId() {
+
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        assertThrows(
+                NullPointerException.class,
+                () -> service.findReservationById(null)
+        );
     }
 }
