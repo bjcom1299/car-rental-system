@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.UUID;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CarRentalService {
     private final List<Car> cars;
@@ -101,5 +102,48 @@ public final class CarRentalService {
         );
 
         return Optional.ofNullable(reservationsById.get(id));
+    }
+
+    public boolean cancelReservation(UUID id) {
+
+        Objects.requireNonNull(id, "Reservation ID must not be null");
+
+        Reservation existing = reservationsById.get(id);
+
+        if (existing == null) {
+            return false;
+        }
+
+        String carId = existing.getCar().getId();
+
+        AtomicBoolean result = new AtomicBoolean(false);
+
+        reservationsByCarId.compute(carId, (key, reservations) -> {
+
+            // Retrieve the latest reservation state
+            Reservation current = reservationsById.get(id);
+
+            if (current.getStatus() == ReservationStatus.CANCELLED) {
+                return reservations;
+            }
+
+            Reservation cancelled = current.cancel();
+
+            // Remove the active reservation from the car-based index
+            if (!reservations.remove(current)) {
+                throw new IllegalStateException(
+                    "Active reservation not found: " + id
+                );
+            }
+
+            // Preserve the cancelled reservation in the UUID-based index
+            reservationsById.put(id, cancelled);
+
+            result.set(true);
+
+            return reservations;
+        });
+
+        return result.get();
     }
 }

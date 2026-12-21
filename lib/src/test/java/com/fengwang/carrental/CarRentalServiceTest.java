@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 
@@ -18,8 +19,8 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -204,74 +205,76 @@ class CarRentalServiceTest {
     }
 
     @Test
-    void multipleThreadsShouldNotDoubleBookSameCar() throws Exception {
+    void multipleThreadsShouldNotDoubleBookSameCar()
+        throws Exception {
 
         Car car = new Car("CAR-001", CarType.SEDAN);
 
         CarRentalService service =
-                new CarRentalService(Arrays.asList(car));
+                new CarRentalService(Collections.singletonList(car));
 
         int numberOfThreads = 10;
 
-        // this is the start signal for all threads
+        ExecutorService executor =
+                Executors.newFixedThreadPool(numberOfThreads);
+
+        CountDownLatch readyLatch =
+                new CountDownLatch(numberOfThreads);
+
         CountDownLatch startLatch = new CountDownLatch(1);
 
-        CountDownLatch doneLatch = new CountDownLatch(numberOfThreads);
-
-        AtomicInteger successes = new AtomicInteger(0);
-        AtomicInteger failures = new AtomicInteger(0);
-
-        List<Future<?>> futures = new ArrayList<>();
-
-        // 1. create thread pool
-        ExecutorService executor = Executors.newFixedThreadPool(numberOfThreads);
-        // 2. make 10 threads ready
-        // 3. release them at approximately the same time
-        // 4. each calls service.reserve(...)
-        // 5. count successes and failures
-        for (int i = 0; i < numberOfThreads; i++) { // 10 threads, 10 tasks
-            Future<?> future = executor.submit(() -> {
-                try {
-                    startLatch.await(); // wait for the start signal
-                    // service.reserve(CarType.SEDAN, START, 1);
-                    Reservation reservation =
-                        service.reserve(CarType.SEDAN, START, 1);
-                    assertSame(reservation,
-                        service.findReservationById(reservation.getId()).get());
-                    successes.incrementAndGet();
-                } catch (NoCarAvailableException e) {
-                    failures.incrementAndGet();
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new RuntimeException(e);
-                }
-                finally {
-                    doneLatch.countDown();  // finally, count down the done latch
-                }
-            });
-            futures.add(future);
-        }
+        List<Future<Boolean>> futures = new ArrayList<>();
 
         try {
-            // release all threads at the same time
-            startLatch.countDown();
-            // wait for all threads to finish
-            doneLatch.await();
+                for (int i = 0; i < numberOfThreads; i++) {
 
-            for (Future<?> future : futures) {
-                future.get();
-            }
-        }
-        finally {
+                Future<Boolean> future = executor.submit(() -> {
 
-            executor.shutdown(); // shut down the thread pool
+                        readyLatch.countDown();
+                        startLatch.await();
+
+                        try {
+                        Reservation reservation =
+                                service.reserve(CarType.SEDAN, START, 1);
+
+                        assertSame(
+                                reservation,
+                                service.findReservationById(
+                                reservation.getId()
+                                ).get()
+                        );
+
+                        return true;
+
+                        } catch (NoCarAvailableException e) {
+                        return false;
+                        }
+                });
+
+                futures.add(future);
+                }
+
+                assertTrue(readyLatch.await(5, TimeUnit.SECONDS));
+
+                startLatch.countDown();
+
+                int successes = 0;
+                int failures = 0;
+
+                for (Future<Boolean> future : futures) {
+                if (future.get(5, TimeUnit.SECONDS)) {
+                        successes++;
+                } else {
+                        failures++;
+                }
+                }
+
+                assertEquals(1, successes);
+                assertEquals(numberOfThreads - 1, failures);
+
+        } finally {
+                executor.shutdownNow();
         }
-         // 7. assert:
-        //       success == 1
-        //       failure == 9
-        assertEquals(1, successes.get());
-        assertEquals(numberOfThreads - 1, failures.get());
     }
     @Test
     void findsReservationById() {
@@ -320,5 +323,189 @@ class CarRentalServiceTest {
                 NullPointerException.class,
                 () -> service.findReservationById(null)
         );
+    }
+    @Test
+    void cancelsConfirmedReservation() {
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        Reservation reservation =
+                service.reserve(CarType.SEDAN, START, 2);
+
+        assertTrue(
+                service.cancelReservation(reservation.getId())
+        );
+
+        assertEquals(
+                ReservationStatus.CANCELLED,
+                service.findReservationById(
+                reservation.getId()
+                ).get().getStatus()
+        );
+    }
+    @Test
+    void allowsRebookingAfterCancellation() {
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        Reservation first =
+                service.reserve(CarType.SEDAN, START, 2);
+
+        assertTrue(service.cancelReservation(first.getId()));
+
+        Reservation second =
+                service.reserve(CarType.SEDAN, START, 2);
+
+        assertSame(first.getCar(), second.getCar());
+        assertNotEquals(first.getId(), second.getId());
+    }
+    @Test
+    void rejectsRepeatedCancellation() {
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        Reservation reservation =
+                service.reserve(CarType.SEDAN, START, 2);
+
+        assertTrue(service.cancelReservation(reservation.getId()));
+
+        assertFalse(service.cancelReservation(reservation.getId()));
+    }
+    @Test
+    void rejectsCancellationOfUnknownReservation() {
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        assertFalse(
+                service.cancelReservation(UUID.randomUUID())
+        );
+    }
+    @Test
+    void rejectsNullCancellationId() {
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        assertThrows(
+                NullPointerException.class,
+                () -> service.cancelReservation(null)
+        );
+    }
+
+    @Test
+    void multipleThreadsShouldCancelReservationOnlyOnce()
+        throws Exception {
+
+        CarRentalService service = new CarRentalService(
+                Collections.singletonList(
+                new Car("SEDAN-1", CarType.SEDAN)
+                )
+        );
+
+        System.out.printf(
+                "[Test] Thread name: %s, ID: %d%n",
+                Thread.currentThread().getName(),
+                Thread.currentThread().getId()
+        );
+
+        Reservation reservation =
+                service.reserve(CarType.SEDAN, START, 2);
+
+        int numberOfThreads = 10;
+
+        ExecutorService executor =
+                Executors.newFixedThreadPool(numberOfThreads);
+
+        CountDownLatch readyLatch =
+                new CountDownLatch(numberOfThreads);
+
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        List<Future<Boolean>> futures = new ArrayList<>();
+
+        try {
+                for (int i = 0; i < numberOfThreads; i++) {
+
+                Future<Boolean> future = executor.submit(() -> {
+
+                        String threadName = Thread.currentThread().getName();
+
+                        System.out.printf("[%s] Ready%n", threadName);
+
+                        readyLatch.countDown();
+                        startLatch.await();
+
+                        System.out.printf(
+                        "[%s] Started execution%n",
+                        Thread.currentThread().getName()
+                        );
+
+                        System.out.printf("[%s] Cancelling reservation%n", threadName);
+
+                        boolean cancelled = service.cancelReservation(reservation.getId());
+
+                        System.out.printf(
+                                "[%s] Cancellation result: %b%n",
+                                threadName,
+                                cancelled
+                        );
+                        return cancelled;
+                });
+
+                futures.add(future);
+                }
+
+                assertTrue(readyLatch.await(5, TimeUnit.SECONDS));
+
+                System.out.printf(
+                        "[%s] Releasing workers, ready count: %d%n",
+                        Thread.currentThread().getName(),
+                        readyLatch.getCount()
+                );
+
+                startLatch.countDown();
+
+                int successes = 0;
+
+                for (Future<Boolean> future : futures) {
+                if (future.get(5, TimeUnit.SECONDS)) {
+                        successes++;
+                }
+                }
+
+                assertEquals(1, successes);
+
+                assertEquals(
+                ReservationStatus.CANCELLED,
+                service.findReservationById(
+                        reservation.getId()
+                ).get().getStatus()
+                );
+
+                Reservation newReservation =
+                        service.reserve(CarType.SEDAN, START, 2);
+
+                assertSame(
+                reservation.getCar(),
+                newReservation.getCar()
+                );
+
+        } finally {
+                executor.shutdownNow();
+        }
     }
 }
