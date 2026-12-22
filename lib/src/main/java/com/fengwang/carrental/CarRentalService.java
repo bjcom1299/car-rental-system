@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public final class CarRentalService {
+public final class CarRentalService implements ReservationService {
     private final List<Car> cars;
     private final ConcurrentHashMap<String, List<Reservation>> reservationsByCarId = 
         new ConcurrentHashMap<>();
@@ -49,6 +49,7 @@ public final class CarRentalService {
         this.cars = Collections.unmodifiableList(fleetCopy);
     }
 
+    @Override 
     public Reservation reserve(
             CarType carType,
             LocalDateTime start,
@@ -95,6 +96,7 @@ public final class CarRentalService {
         throw new NoCarAvailableException(carType);
     }
 
+    @Override
     public Optional<Reservation> findReservationById(UUID id) {
 
         Objects.requireNonNull(
@@ -104,6 +106,7 @@ public final class CarRentalService {
         return Optional.ofNullable(reservationsById.get(id));
     }
 
+    @Override
     public boolean cancelReservation(UUID id) {
 
         Objects.requireNonNull(id, "Reservation ID must not be null");

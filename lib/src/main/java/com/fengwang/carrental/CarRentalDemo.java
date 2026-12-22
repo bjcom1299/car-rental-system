@@ -13,7 +13,7 @@ public final class CarRentalDemo {
                 new Car("SUV-1", CarType.SUV),
                 new Car("VAN-1", CarType.VAN));
 
-        CarRentalService service =
+        ReservationService service =
                 new CarRentalService(fleet);
 
         LocalDateTime start =
