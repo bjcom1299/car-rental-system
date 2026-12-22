@@ -14,5 +14,5 @@ public interface ReservationService {
 
     Optional<Reservation> findReservationById(UUID id);
 
-    boolean cancelReservation(UUID id);
+    CancellationResult cancelReservation(UUID id);
 }

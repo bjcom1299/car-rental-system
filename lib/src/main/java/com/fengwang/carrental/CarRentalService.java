@@ -11,7 +11,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.UUID;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CarRentalService implements ReservationService {
     private final List<Car> cars;
@@ -107,19 +106,19 @@ public final class CarRentalService implements ReservationService {
     }
 
     @Override
-    public boolean cancelReservation(UUID id) {
+    public CancellationResult cancelReservation(UUID id) {
 
         Objects.requireNonNull(id, "Reservation ID must not be null");
 
         Reservation existing = reservationsById.get(id);
 
         if (existing == null) {
-            return false;
+            return CancellationResult.NOT_FOUND;
         }
 
         String carId = existing.getCar().getId();
 
-        AtomicBoolean result = new AtomicBoolean(false);
+        AtomicReference<CancellationResult> result = new AtomicReference<>(CancellationResult.NOT_FOUND);
 
         reservationsByCarId.compute(carId, (key, reservations) -> {
 
@@ -127,6 +126,7 @@ public final class CarRentalService implements ReservationService {
             Reservation current = reservationsById.get(id);
 
             if (current.getStatus() == ReservationStatus.CANCELLED) {
+                result.set(CancellationResult.ALREADY_CANCELLED);
                 return reservations;
             }
 
@@ -142,7 +142,7 @@ public final class CarRentalService implements ReservationService {
             // Preserve the cancelled reservation in the UUID-based index
             reservationsById.put(id, cancelled);
 
-            result.set(true);
+            result.set(CancellationResult.CANCELLED);
 
             return reservations;
         });

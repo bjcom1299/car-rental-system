@@ -335,8 +335,9 @@ class CarRentalServiceTest {
         Reservation reservation =
                 service.reserve(CarType.SEDAN, START, 2);
 
-        assertTrue(
-                service.cancelReservation(reservation.getId())
+        assertEquals(
+            CancellationResult.CANCELLED,
+            service.cancelReservation(reservation.getId())
         );
 
         assertEquals(
@@ -357,7 +358,10 @@ class CarRentalServiceTest {
         Reservation first =
                 service.reserve(CarType.SEDAN, START, 2);
 
-        assertTrue(service.cancelReservation(first.getId()));
+        assertEquals(
+            CancellationResult.CANCELLED,
+            service.cancelReservation(first.getId())
+  );
 
         Reservation second =
                 service.reserve(CarType.SEDAN, START, 2);
@@ -376,9 +380,15 @@ class CarRentalServiceTest {
         Reservation reservation =
                 service.reserve(CarType.SEDAN, START, 2);
 
-        assertTrue(service.cancelReservation(reservation.getId()));
+        assertEquals(
+            CancellationResult.CANCELLED,
+            service.cancelReservation(reservation.getId())
+  );
 
-        assertFalse(service.cancelReservation(reservation.getId()));
+        assertEquals(
+            CancellationResult.ALREADY_CANCELLED,
+            service.cancelReservation(reservation.getId())
+        );
     }
     @Test
     void rejectsCancellationOfUnknownReservation() {
@@ -388,9 +398,10 @@ class CarRentalServiceTest {
                 )
         );
 
-        assertFalse(
-                service.cancelReservation(UUID.randomUUID())
-        );
+        assertEquals(
+            CancellationResult.NOT_FOUND,
+            service.cancelReservation(UUID.randomUUID())
+ );
     }
     @Test
     void rejectsNullCancellationId() {
@@ -435,12 +446,12 @@ class CarRentalServiceTest {
 
         CountDownLatch startLatch = new CountDownLatch(1);
 
-        List<Future<Boolean>> futures = new ArrayList<>();
+        List<Future<CancellationResult>> futures = new ArrayList<>();
 
         try {
                 for (int i = 0; i < numberOfThreads; i++) {
 
-                Future<Boolean> future = executor.submit(() -> {
+                Future<CancellationResult> future = executor.submit(() -> {
 
                         // String threadName = Thread.currentThread().getName();
 
@@ -456,14 +467,14 @@ class CarRentalServiceTest {
 
                         // System.out.printf("[%s] Cancelling reservation%n", threadName);
 
-                        boolean cancelled = service.cancelReservation(reservation.getId());
+                        CancellationResult result = service.cancelReservation(reservation.getId());
 
                         /*  System.out.printf(
                                 "[%s] Cancellation result: %b%n",
                                 threadName,
-                                cancelled
+                                result
                         ); */
-                        return cancelled;
+                        return result;
                 });
 
                 futures.add(future);
@@ -479,15 +490,28 @@ class CarRentalServiceTest {
 
                 startLatch.countDown();
 
-                int successes = 0;
+                int cancelledCount = 0;
+                int alreadyCancelledCount = 0;
+                int notFoundCount = 0;
 
-                for (Future<Boolean> future : futures) {
-                if (future.get(5, TimeUnit.SECONDS)) {
-                        successes++;
-                }
+                for (Future<CancellationResult> future : futures) {
+                    CancellationResult result = future.get(5, TimeUnit.SECONDS);
+                        switch (result) {
+                                case CANCELLED:
+                                        cancelledCount++;
+                                        break;
+                                case ALREADY_CANCELLED:
+                                        alreadyCancelledCount++;
+                                        break;
+                                case NOT_FOUND:
+                                        notFoundCount++;
+                                        break;
+                        }
                 }
 
-                assertEquals(1, successes);
+                assertEquals(1, cancelledCount);
+                assertEquals(numberOfThreads - 1, alreadyCancelledCount);
+                assertEquals(0, notFoundCount);
 
                 assertEquals(
                 ReservationStatus.CANCELLED,
