@@ -1,0 +1,23 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '2.7.18'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform(
+        'org.springframework.boot:spring-boot-dependencies:2.7.18'
+    )
+
+    implementation project(':lib')
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(8)
+    }
+}
