@@ -59,7 +59,7 @@ class CarRentalServiceTest {
 
     @Test
     void reservesCarOfRequestedType() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Arrays.asList(
                         new Car("SEDAN-1", CarType.SEDAN),
                         new Car("SUV-1", CarType.SUV)));
@@ -74,7 +74,7 @@ class CarRentalServiceTest {
 
     @Test
     void usesDifferentCarsForOverlappingReservations() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Arrays.asList(
                         new Car("SEDAN-1", CarType.SEDAN),
                         new Car("SEDAN-2", CarType.SEDAN)));
@@ -92,7 +92,7 @@ class CarRentalServiceTest {
 
     @Test
     void throwsWhenOnlyCarHasOverlappingReservation() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                         new Car("SEDAN-1", CarType.SEDAN)));
 
@@ -108,7 +108,7 @@ class CarRentalServiceTest {
 
     @Test
     void allowsAdjacentReservationsOnSameCar() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                         new Car("SEDAN-1", CarType.SEDAN)));
 
@@ -126,7 +126,7 @@ class CarRentalServiceTest {
 
     @Test
     void supportsAllRequiredCarTypes() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Arrays.asList(
                         new Car("SEDAN-1", CarType.SEDAN),
                         new Car("SUV-1", CarType.SUV),
@@ -156,7 +156,7 @@ class CarRentalServiceTest {
 
     @Test
     void throwsWhenAllCarsOfRequestedTypeAreReserved() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Arrays.asList(
                         new Car("SEDAN-1", CarType.SEDAN),
                         new Car("SEDAN-2", CarType.SEDAN)));
@@ -181,7 +181,7 @@ class CarRentalServiceTest {
 
     @Test
     void rejectsNullRequestedCarType() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                         new Car("SEDAN-1", CarType.SEDAN)));
 
@@ -192,7 +192,7 @@ class CarRentalServiceTest {
 
     @Test
     void throwsWhenRequestedTypeIsNotInFleet() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                         new Car("SEDAN-1", CarType.SEDAN)));
 
@@ -210,7 +210,7 @@ class CarRentalServiceTest {
 
         Car car = new Car("CAR-001", CarType.SEDAN);
 
-        CarRentalService service =
+        ReservationService service =
                 new CarRentalService(Collections.singletonList(car));
 
         int numberOfThreads = 10;
@@ -279,7 +279,7 @@ class CarRentalServiceTest {
     @Test
     void findsReservationById() {
 
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -298,7 +298,7 @@ class CarRentalServiceTest {
     @Test
     void returnsEmptyForUnknownReservationId() {
 
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -313,7 +313,7 @@ class CarRentalServiceTest {
     @Test
     void rejectsNullReservationId() {
 
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -326,7 +326,7 @@ class CarRentalServiceTest {
     }
     @Test
     void cancelsConfirmedReservation() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -348,7 +348,7 @@ class CarRentalServiceTest {
     }
     @Test
     void allowsRebookingAfterCancellation() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -367,7 +367,7 @@ class CarRentalServiceTest {
     }
     @Test
     void rejectsRepeatedCancellation() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -382,7 +382,7 @@ class CarRentalServiceTest {
     }
     @Test
     void rejectsCancellationOfUnknownReservation() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -394,7 +394,7 @@ class CarRentalServiceTest {
     }
     @Test
     void rejectsNullCancellationId() {
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
@@ -410,17 +410,17 @@ class CarRentalServiceTest {
     void multipleThreadsShouldCancelReservationOnlyOnce()
         throws Exception {
 
-        CarRentalService service = new CarRentalService(
+        ReservationService service = new CarRentalService(
                 Collections.singletonList(
                 new Car("SEDAN-1", CarType.SEDAN)
                 )
         );
 
-        System.out.printf(
+        /* System.out.printf(
                 "[Test] Thread name: %s, ID: %d%n",
                 Thread.currentThread().getName(),
                 Thread.currentThread().getId()
-        );
+        ); */
 
         Reservation reservation =
                 service.reserve(CarType.SEDAN, START, 2);
@@ -442,27 +442,27 @@ class CarRentalServiceTest {
 
                 Future<Boolean> future = executor.submit(() -> {
 
-                        String threadName = Thread.currentThread().getName();
+                        // String threadName = Thread.currentThread().getName();
 
-                        System.out.printf("[%s] Ready%n", threadName);
+                        // System.out.printf("[%s] Ready%n", threadName);
 
                         readyLatch.countDown();
                         startLatch.await();
 
-                        System.out.printf(
+                        /* System.out.printf(
                         "[%s] Started execution%n",
                         Thread.currentThread().getName()
-                        );
+                        ); */
 
-                        System.out.printf("[%s] Cancelling reservation%n", threadName);
+                        // System.out.printf("[%s] Cancelling reservation%n", threadName);
 
                         boolean cancelled = service.cancelReservation(reservation.getId());
 
-                        System.out.printf(
+                        /*  System.out.printf(
                                 "[%s] Cancellation result: %b%n",
                                 threadName,
                                 cancelled
-                        );
+                        ); */
                         return cancelled;
                 });
 
@@ -471,11 +471,11 @@ class CarRentalServiceTest {
 
                 assertTrue(readyLatch.await(5, TimeUnit.SECONDS));
 
-                System.out.printf(
+                /* System.out.printf(
                         "[%s] Releasing workers, ready count: %d%n",
                         Thread.currentThread().getName(),
                         readyLatch.getCount()
-                );
+                );*/
 
                 startLatch.countDown();
 
